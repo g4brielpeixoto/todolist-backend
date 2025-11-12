@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../lib/prisma';
+import logger from '../lib/logger'; // Import the logger
 
 interface AuthRequest extends Request {
   user?: any;
@@ -39,7 +40,8 @@ export const authMiddleware = async (
 
     req.user = user;
     return next();
-  } catch (error) {
+  } catch (error: any) {
+    logger.error(error.message, { stack: error.stack });
     return res.status(401).json({ error: 'Token invalid' });
   }
 };
