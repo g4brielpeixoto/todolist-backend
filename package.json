@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "vitest",
+    "test": "vitest --run",
     "test:coverage": "vitest run --coverage",
     "dev": "tsx watch src/server.ts",
     "prisma": "dotenv -e .env -- npx prisma"

@@ -24,99 +24,189 @@ describe('Todo Routes', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    // Mock the auth middleware's dependencies
-    vi.mocked(jwt.verify).mockReturnValue({ id: mockUserId } as any);
-    vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any);
   });
 
-  describe('POST /todos', () => {
-    it('should create a new todo and return 201', async () => {
-      const todoData = { title: 'New Todo', description: 'A new task' };
-      vi.mocked(todoService.create).mockResolvedValue({ ...mockTodo, ...todoData });
-
-      const res = await request(app)
-        .post('/todos')
-        .set('Authorization', `Bearer ${token}`)
-        .send(todoData);
-
-      expect(res.status).toBe(201);
-      expect(res.body.title).toBe(todoData.title);
-      expect(todoService.create).toHaveBeenCalledWith({
-        ...todoData,
-        userId: mockUserId,
-      });
+  describe('Auth Middleware', () => {
+    it('should return 401 if no token is provided', async () => {
+      const res = await request(app).get('/todos');
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('No token provided');
     });
-  });
 
-  describe('GET /todos', () => {
-    it('should return a list of todos for the user', async () => {
-      vi.mocked(todoService.findAllByUser).mockResolvedValue([mockTodo] as any);
+    it('should return 401 for a malformed token (not Bearer)', async () => {
+      const res = await request(app)
+        .get('/todos')
+        .set('Authorization', `Basic ${token}`);
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Token malformatted');
+    });
 
+    it('should return 401 for a token with incorrect parts', async () => {
+      const res = await request(app)
+        .get('/todos')
+        .set('Authorization', `Bearer${token}`);
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Token error');
+    });
+
+    it('should return 401 if jwt verification fails', async () => {
+      vi.mocked(jwt.verify).mockImplementation(() => {
+        throw new Error('Invalid token');
+      });
       const res = await request(app)
         .get('/todos')
         .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(401);
+      expect(res.body.error).toBe('Token invalid');
+    });
 
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual([mockTodo]);
-      expect(todoService.findAllByUser).toHaveBeenCalledWith(mockUserId);
+     it('should return 401 if user from token is not found', async () => {
+      vi.mocked(jwt.verify).mockReturnValue({ id: 999 } as any);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+       const res = await request(app)
+        .get('/todos')
+        .set('Authorization', `Bearer ${token}`);
+       expect(res.status).toBe(401);
+      expect(res.body.error).toBe('User not found');
     });
   });
 
-  describe('GET /todos/:id', () => {
-    it('should return a single todo', async () => {
-      vi.mocked(todoService.findById).mockResolvedValue(mockTodo as any);
-
-      const res = await request(app)
-        .get(`/todos/${mockTodo.id}`)
-        .set('Authorization', `Bearer ${token}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual(mockTodo);
-      expect(todoService.findById).toHaveBeenCalledWith(mockTodo.id, mockUserId);
+  // --- Existing tests with valid auth ---
+  describe('with valid authentication', () => {
+    beforeEach(() => {
+      // Mock the auth middleware's dependencies to simulate a valid user
+      vi.mocked(jwt.verify).mockReturnValue({ id: mockUserId } as any);
+      vi.mocked(prisma.user.findUnique).mockResolvedValue(mockUser as any);
     });
 
-    it('should return 404 if todo not found', async () => {
-      vi.mocked(todoService.findById).mockRejectedValue(new Error('Not found'));
+    describe('POST /todos', () => {
+      it('should create a new todo and return 201', async () => {
+        const todoData = { title: 'New Todo', description: 'A new task' };
+        vi.mocked(todoService.create).mockResolvedValue({ ...mockTodo, ...todoData });
 
-      const res = await request(app)
-        .get('/todos/999')
-        .set('Authorization', `Bearer ${token}`);
+        const res = await request(app)
+          .post('/todos')
+          .set('Authorization', `Bearer ${token}`)
+          .send(todoData);
 
-      expect(res.status).toBe(404);
+        expect(res.status).toBe(201);
+        expect(res.body.title).toBe(todoData.title);
+        expect(todoService.create).toHaveBeenCalledWith({
+          ...todoData,
+          userId: mockUserId,
+        });
+      });
+
+       it('should return 400 if creation fails', async () => {
+        vi.mocked(todoService.create).mockRejectedValue(new Error('Creation failed'));
+        const todoData = { title: 'New Todo' };
+         const res = await request(app)
+          .post('/todos')
+          .set('Authorization', `Bearer ${token}`)
+          .send(todoData);
+         expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Creation failed');
+      });
     });
-  });
 
-  describe('PUT /todos/:id', () => {
-    it('should update a todo and return it', async () => {
-      const updateData = { title: 'Updated Todo' };
-      const updatedTodo = { ...mockTodo, ...updateData };
-      vi.mocked(todoService.update).mockResolvedValue(updatedTodo as any);
+    describe('GET /todos', () => {
+      it('should return a list of todos for the user', async () => {
+        vi.mocked(todoService.findAllByUser).mockResolvedValue([mockTodo] as any);
 
-      const res = await request(app)
-        .put(`/todos/${mockTodo.id}`)
-        .set('Authorization', `Bearer ${token}`)
-        .send(updateData);
+        const res = await request(app)
+          .get('/todos')
+          .set('Authorization', `Bearer ${token}`);
 
-      expect(res.status).toBe(200);
-      expect(res.body).toEqual(updatedTodo);
-      expect(todoService.update).toHaveBeenCalledWith(
-        mockTodo.id,
-        updateData,
-        mockUserId
-      );
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual([mockTodo]);
+        expect(todoService.findAllByUser).toHaveBeenCalledWith(mockUserId);
+      });
+
+       it('should return 400 if find all fails', async () => {
+        vi.mocked(todoService.findAllByUser).mockRejectedValue(new Error('Find failed'));
+         const res = await request(app)
+          .get('/todos')
+          .set('Authorization', `Bearer ${token}`);
+         expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Find failed');
+      });
     });
-  });
 
-  describe('DELETE /todos/:id', () => {
-    it('should delete a todo and return 204', async () => {
-      vi.mocked(todoService.delete).mockResolvedValue(undefined);
+    describe('GET /todos/:id', () => {
+      it('should return a single todo', async () => {
+        vi.mocked(todoService.findById).mockResolvedValue(mockTodo as any);
 
-      const res = await request(app)
-        .delete(`/todos/${mockTodo.id}`)
-        .set('Authorization', `Bearer ${token}`);
+        const res = await request(app)
+          .get(`/todos/${mockTodo.id}`)
+          .set('Authorization', `Bearer ${token}`);
 
-      expect(res.status).toBe(204);
-      expect(todoService.delete).toHaveBeenCalledWith(mockTodo.id, mockUserId);
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual(mockTodo);
+        expect(todoService.findById).toHaveBeenCalledWith(mockTodo.id, mockUserId);
+      });
+
+      it('should return 404 if todo not found', async () => {
+        vi.mocked(todoService.findById).mockRejectedValue(new Error('Not found'));
+
+        const res = await request(app)
+          .get('/todos/999')
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(404);
+      });
+    });
+
+    describe('PUT /todos/:id', () => {
+      it('should update a todo and return it', async () => {
+        const updateData = { title: 'Updated Todo' };
+        const updatedTodo = { ...mockTodo, ...updateData };
+        vi.mocked(todoService.update).mockResolvedValue(updatedTodo as any);
+
+        const res = await request(app)
+          .put(`/todos/${mockTodo.id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send(updateData);
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual(updatedTodo);
+        expect(todoService.update).toHaveBeenCalledWith(
+          mockTodo.id,
+          updateData,
+          mockUserId
+        );
+      });
+
+       it('should return 400 if update fails', async () => {
+        vi.mocked(todoService.update).mockRejectedValue(new Error('Update failed'));
+        const updateData = { title: 'Updated Todo' };
+         const res = await request(app)
+          .put(`/todos/${mockTodo.id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send(updateData);
+         expect(res.status).toBe(400);
+        expect(res.body.error).toBe('Update failed');
+      });
+    });
+
+    describe('DELETE /todos/:id', () => {
+      it('should delete a todo and return 204', async () => {
+        vi.mocked(todoService.delete).mockResolvedValue(undefined);
+
+        const res = await request(app)
+          .delete(`/todos/${mockTodo.id}`)
+          .set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(204);
+        expect(todoService.delete).toHaveBeenCalledWith(mockTodo.id, mockUserId);
+      });
+
+       it('should return 404 if delete fails', async () => {
+        vi.mocked(todoService.delete).mockRejectedValue(new Error('Not found'));
+         const res = await request(app)
+          .delete(`/todos/${mockTodo.id}`)
+          .set('Authorization', `Bearer ${token}`);
+         expect(res.status).toBe(404);
+      });
     });
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { userService } from '../../src/services/userService';
 import { userRepository } from '../../src/repositories/userRepository';
 import bcrypt from 'bcryptjs';
@@ -18,10 +18,15 @@ describe('UserService', () => {
     createdAt: new Date(),
     updatedAt: new Date(),
   };
+  const originalJwtSecret = process.env.JWT_SECRET;
 
   beforeEach(() => {
     vi.resetAllMocks();
     process.env.JWT_SECRET = 'test-secret';
+  });
+
+  afterEach(() => {
+    process.env.JWT_SECRET = originalJwtSecret;
   });
 
   describe('register', () => {
@@ -82,6 +87,16 @@ describe('UserService', () => {
       await expect(
         userService.login('test@example.com', 'wrongpassword')
       ).rejects.toThrow('Invalid credentials');
+    });
+
+    it('should throw an error if JWT_SECRET is not set', async () => {
+      delete process.env.JWT_SECRET;
+      vi.mocked(userRepository.findByEmail).mockResolvedValue(mockUser);
+      vi.mocked(bcrypt.compare).mockResolvedValue(true);
+
+      await expect(
+        userService.login('test@example.com', 'password123')
+      ).rejects.toThrow('JWT_SECRET not set');
     });
 
     it('should return a user and token on successful login', async () => {
