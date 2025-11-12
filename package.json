@@ -4,6 +4,7 @@
   "main": "index.js",
   "scripts": {
     "test": "vitest",
+    "test:coverage": "vitest run --coverage",
     "dev": "tsx watch src/server.ts",
     "prisma": "dotenv -e .env -- npx prisma"
   },
@@ -31,6 +32,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.10.1",
     "@types/tmp": "^0.2.6",
+    "@vitest/coverage-v8": "^4.0.8",
     "dotenv-cli": "^11.0.0",
     "supertest": "^7.1.4",
     "tmp": "^0.2.5",
